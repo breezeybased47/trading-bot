@@ -18,10 +18,12 @@ expectancy over 8 trades with t≈-0.4 is noise; the same over 40 trades with
 t≈-3 is a habit worth blocking. Stdlib statistics only.
 """
 
+import json
 import logging
 import math
+import os
 import statistics
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import Callable, List, Optional
 
 import config
@@ -255,3 +257,71 @@ def text_report(analysis: Optional[dict] = None) -> str:
         L.append("  none — nothing is losing money with enough evidence yet. ✅")
 
     return "\n".join(L)
+
+
+# ── Weekly auto-report (cron entrypoint) ──────────────────────────────────────
+
+def recent_trades(days: int, trades: Optional[List[dict]] = None) -> List[dict]:
+    """Closed trades whose ENTRY was within the last `days` days."""
+    trades = journal.closed_trades() if trades is None else trades
+    cutoff = datetime.now(timezone.utc) - timedelta(days=days)
+    out = []
+    for t in trades:
+        e = _parse(t.get("entry_ts"))
+        if e is None:
+            continue
+        if e.tzinfo is None:
+            e = e.replace(tzinfo=timezone.utc)
+        if e >= cutoff:
+            out.append(t)
+    return out
+
+
+def run_weekly(history_file: Optional[str] = None, send: bool = True) -> dict:
+    """
+    Compute this week's scorecard, append a snapshot to the history file (which
+    the dashboard reads), and push the text to Telegram if configured. Returns
+    the snapshot. This is what the weekly cron job calls.
+    """
+    week = scorecard(recent_trades(7))
+    allt = scorecard()
+    snap = {
+        "date":           datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+        "week_trades":    week.get("n", 0),
+        "week_net":       round(week.get("net_pnl", 0.0), 2),
+        "week_win_rate":  round(week.get("win_rate", 0.0) * 100) if week.get("n") else 0,
+        "alltime_trades": allt.get("n", 0),
+        "alltime_net":    round(allt.get("net_pnl", 0.0), 2),
+        "alltime_pf":     round(allt["profit_factor"], 2) if allt.get("profit_factor") else None,
+    }
+
+    path = history_file or config.WEEKLY_SCORECARD_FILE
+    hist: List[dict] = []
+    if os.path.exists(path):
+        try:
+            with open(path) as fh:
+                hist = json.load(fh)
+        except (ValueError, OSError):
+            hist = []
+    hist.append(snap)
+    hist = hist[-52:]                                   # keep ~a year of weeks
+    if os.path.dirname(path):
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w") as fh:
+        json.dump(hist, fh, indent=2)
+
+    if send:
+        try:                                            # never let delivery break the cron
+            from modules import alerts
+            body = scorecard_text(week) if week.get("n") else "No trades in the last 7 days."
+            alerts.send_report("WEEKLY SCORECARD — last 7 days\n" + body)
+        except Exception as exc:
+            logger.warning("weekly report send failed: %s", exc)
+    logger.info("weekly scorecard written: %s", snap)
+    return snap
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(message)s")
+    print(scorecard_text(scorecard(recent_trades(7))))
+    run_weekly()

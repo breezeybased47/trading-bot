@@ -113,6 +113,28 @@ TEMPLATE = """<!DOCTYPE html>
 </section>
 {% endif %}
 
+{% if weekly_history %}
+<section>
+  <h2>Weekly history <span style="color:#333">· auto-generated Friday after the close</span></h2>
+  <table>
+    <thead><tr>
+      <th>Week of</th><th>Trades</th><th>Net P&amp;L (7d)</th><th>Win %</th><th>All-time net</th>
+    </tr></thead>
+    <tbody>
+    {% for w in weekly_history %}
+      <tr>
+        <td style="color:#888">{{ w.date }}</td>
+        <td>{{ w.week_trades }}</td>
+        <td class="{{ 'green' if w.week_net >= 0 else 'red' }}">{{ '+' if w.week_net >= 0 else '' }}${{ "%.0f"|format(w.week_net) }}</td>
+        <td>{{ w.week_win_rate }}%</td>
+        <td class="{{ 'green' if w.alltime_net >= 0 else 'red' }}">{{ '+' if w.alltime_net >= 0 else '' }}${{ "%.0f"|format(w.alltime_net) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
 <section>
   <h2>Open Positions</h2>
   <table>
@@ -306,6 +328,17 @@ def dashboard():
             logger.warning("scorecard unavailable: %s", exc)
             scorecard = {"n": 0}
 
+        try:
+            import os as _os, json as _json
+            from config import WEEKLY_SCORECARD_FILE
+            weekly_history = []
+            if _os.path.exists(WEEKLY_SCORECARD_FILE):
+                with open(WEEKLY_SCORECARD_FILE) as _fh:
+                    weekly_history = list(reversed(_json.load(_fh)))[:8]
+        except Exception as exc:
+            logger.warning("weekly history unavailable: %s", exc)
+            weekly_history = []
+
         return render_template_string(
             TEMPLATE,
             portfolio=f"{float(account.portfolio_value):,.2f}",
@@ -319,6 +352,7 @@ def dashboard():
             et=ET,
             research=dashboard_state.snapshot(),
             scorecard=scorecard,
+            weekly_history=weekly_history,
         )
     except Exception as exc:
         logger.error(f"Dashboard error: {exc}")

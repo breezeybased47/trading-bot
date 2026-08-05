@@ -195,6 +195,7 @@ JOURNAL_ENABLED            = True       # pure-additive logging; safe to leave O
 JOURNAL_DB_FILE            = "data/journal.db"
 JOURNAL_WIN_TARGET_PCT     = 0.015      # trade labelled win=1 if it reaches +1.5% before stop
 REPORT_MIN_SAMPLE          = 8          # min trades in a tag before flagging its expectancy
+WEEKLY_SCORECARD_FILE      = "data/weekly_scorecard.json"   # weekly snapshot history (cron writes, dashboard reads)
 
 # ─── Module 9 — Shadow mode (champion / challenger) ───────────────────────────
 SHADOW_ENABLED             = False      # RESEARCH_MODE also activates this at runtime
