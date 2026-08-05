@@ -3,9 +3,13 @@ Tests for Module 8 analysis (journal_report). Trades injected directly — no DB
 Run:  ./venv/bin/python -m unittest tests.test_journal_report -v
 """
 
+import json
 import os
 import sys
+import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -105,6 +109,30 @@ class TestScorecard(unittest.TestCase):
     def test_empty_scorecard(self):
         self.assertEqual(jr.scorecard([])["n"], 0)
         self.assertIn("no closed trades", jr.scorecard_text({"n": 0}))
+
+
+class TestWeekly(unittest.TestCase):
+    def _mk(self, days_ago, pnl, strat="momentum"):
+        ts = (datetime.now(timezone.utc) - timedelta(days=days_ago)).isoformat()
+        return {"entry_ts": ts, "exit_ts": ts, "pnl": pnl, "win": 1 if pnl > 0 else 0,
+                "strategy": strat, "ticker": "AAPL", "exit_reason": "profit target",
+                "max_favorable_pct": 0.0}
+
+    def test_recent_trades_filters_by_date(self):
+        trades = [self._mk(2, 5.0), self._mk(30, -5.0)]     # one this week, one a month ago
+        out = jr.recent_trades(7, trades)
+        self.assertEqual(len(out), 1)
+
+    def test_run_weekly_writes_and_appends(self):
+        fake = [self._mk(1, 20.0), self._mk(2, -10.0)]
+        path = os.path.join(tempfile.mkdtemp(prefix="weekly_"), "hist.json")
+        with mock.patch.object(jr.journal, "closed_trades", return_value=fake):
+            snap = jr.run_weekly(history_file=path, send=False)
+            self.assertEqual(snap["week_trades"], 2)
+            self.assertAlmostEqual(snap["week_net"], 10.0)
+            self.assertEqual(len(json.load(open(path))), 1)   # snapshot written
+            jr.run_weekly(history_file=path, send=False)
+            self.assertEqual(len(json.load(open(path))), 2)   # appends, not overwrites
 
 
 class TestTextReport(unittest.TestCase):

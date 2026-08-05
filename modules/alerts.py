@@ -29,6 +29,12 @@ def _send(text: str):
         logger.error(f"Telegram error: {exc}")
 
 
+def send_report(text: str) -> None:
+    """Send a multi-line report (e.g. the weekly scorecard) to Telegram if configured.
+    Silently no-ops when Telegram keys are absent — nothing else depends on it."""
+    _send(text)
+
+
 def trade_opened(ticker: str, side: str, qty: int, price: float, strategy: str):
     _send(
         f"📈 <b>TRADE OPENED</b>\n"
