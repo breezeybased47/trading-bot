@@ -61,6 +61,52 @@ class TestAnalyze(unittest.TestCase):
         self.assertIn("CHOPPY @ power_hour", combos)
 
 
+class TestScorecard(unittest.TestCase):
+    def setUp(self):
+        self.trades = [
+            {"pnl": 100.0, "win": 1, "strategy": "momentum", "ticker": "AAPL",
+             "entry_ts": "2026-08-05T10:00:00-04:00", "exit_ts": "2026-08-05T10:30:00-04:00",
+             "exit_reason": "profit target", "max_favorable_pct": 0.02},
+            {"pnl": 40.0, "win": 1, "strategy": "momentum", "ticker": "NVDA",
+             "entry_ts": "2026-08-05T11:00:00-04:00", "exit_ts": "2026-08-05T11:20:00-04:00",
+             "exit_reason": "Trailing stop @ 210", "max_favorable_pct": 0.03},
+            {"pnl": -50.0, "win": 0, "strategy": "mean_reversion", "ticker": "WMT",
+             "entry_ts": "2026-08-05T12:00:00-04:00", "exit_ts": "2026-08-05T12:10:00-04:00",
+             "exit_reason": "Price 100 reached VWAP 99", "max_favorable_pct": 0.0},
+        ]
+        self.sc = jr.scorecard(self.trades)
+
+    def test_headline_numbers(self):
+        self.assertEqual(self.sc["n"], 3)
+        self.assertAlmostEqual(self.sc["net_pnl"], 90.0)
+        self.assertAlmostEqual(self.sc["win_rate"], 2 / 3)
+        self.assertAlmostEqual(self.sc["avg_win"], 70.0)      # (100+40)/2
+        self.assertAlmostEqual(self.sc["avg_loss"], -50.0)
+
+    def test_best_worst_strategy(self):
+        self.assertEqual(self.sc["best_strategy"], "momentum")
+        self.assertEqual(self.sc["worst_strategy"], "mean_reversion")
+
+    def test_hold_and_frequency(self):
+        self.assertAlmostEqual(self.sc["avg_hold_min"], 20.0)   # (30+20+10)/3
+        self.assertEqual(self.sc["days"], 1)
+        self.assertAlmostEqual(self.sc["trades_per_day"], 3.0)
+
+    def test_exit_buckets(self):
+        self.assertEqual(self.sc["exit_reasons"]["mean-reversion target (VWAP)"], 1)
+        self.assertEqual(self.sc["exit_reasons"]["trailing stop"], 1)
+        self.assertEqual(self.sc["exit_reasons"]["profit target"], 1)
+
+    def test_text_renders(self):
+        txt = jr.scorecard_text(self.sc)
+        self.assertIn("SCORECARD", txt)
+        self.assertIn("GREEN", txt)   # net +$90
+
+    def test_empty_scorecard(self):
+        self.assertEqual(jr.scorecard([])["n"], 0)
+        self.assertIn("no closed trades", jr.scorecard_text({"n": 0}))
+
+
 class TestTextReport(unittest.TestCase):
     def test_empty(self):
         self.assertIn("no closed trades", jr.text_report({"n": 0}))

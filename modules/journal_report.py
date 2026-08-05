@@ -21,6 +21,7 @@ t≈-3 is a habit worth blocking. Stdlib statistics only.
 import logging
 import math
 import statistics
+from datetime import datetime
 from typing import Callable, List, Optional
 
 import config
@@ -115,6 +116,111 @@ def _strength(t_stat) -> str:
     if a >= 1.5:
         return "moderate"
     return "weak/noise"
+
+
+def _exit_category(reason: str) -> str:
+    """Bucket a raw exit_reason string into a human category."""
+    r = (reason or "").lower()
+    if "vwap" in r:                         return "mean-reversion target (VWAP)"
+    if "trailing stop" in r:                return "trailing stop"
+    if "hard stop" in r:                    return "hard stop"
+    if "crossed below" in r:                return "momentum faded (RSI)"
+    if "partial" in r or "tier" in r:       return "scaled out (partial)"
+    if "profit target" in r:                return "profit target"
+    if "end-of-day" in r or "flatten" in r or "forced close" in r:
+        return "end of day"
+    return "other"
+
+
+def _parse(ts: Optional[str]) -> Optional[datetime]:
+    try:
+        return datetime.fromisoformat(ts) if ts else None
+    except (ValueError, TypeError):
+        return None
+
+
+def scorecard(trades: Optional[List[dict]] = None) -> dict:
+    """
+    The plain-English 'is it working?' scorecard: net P&L, win rate, average win
+    vs loss, expectancy, profit factor, trades/day, hold time, best/worst
+    strategy & ticker, and how trades actually exit. Pure stdlib.
+    """
+    trades = journal.closed_trades() if trades is None else trades
+    n = len(trades)
+    if n == 0:
+        return {"n": 0}
+
+    pnls   = [float(t.get("pnl") or 0.0) for t in trades]
+    wins   = [p for p in pnls if p > 0]
+    losses = [p for p in pnls if p <= 0]
+    gross_win  = sum(wins)
+    gross_loss = abs(sum(losses))
+    avg_win  = gross_win / len(wins) if wins else 0.0
+    avg_loss = -gross_loss / len(losses) if losses else 0.0   # negative number
+
+    holds, days = [], set()
+    for t in trades:
+        e, x = _parse(t.get("entry_ts")), _parse(t.get("exit_ts"))
+        if e and x:
+            holds.append((x - e).total_seconds() / 60.0)
+        if e:
+            days.add(e.date())
+
+    exits: dict = {}
+    for t in trades:
+        c = _exit_category(t.get("exit_reason"))
+        exits[c] = exits.get(c, 0) + 1
+
+    by_strategy = _agg(trades, lambda t: t.get("strategy") or "?")
+    by_ticker   = _agg(trades, lambda t: t.get("ticker") or "?")
+
+    def _rank(agg, best=True):
+        if not agg:
+            return None
+        return (max if best else min)(agg, key=lambda k: agg[k]["expectancy"])
+
+    mfes = [float(t.get("max_favorable_pct") or 0.0) for t in trades]
+
+    return {
+        "n": n, "net_pnl": sum(pnls), "win_rate": len(wins) / n,
+        "avg_win": avg_win, "avg_loss": avg_loss,
+        "wl_ratio": (avg_win / abs(avg_loss)) if avg_loss else None,
+        "expectancy": sum(pnls) / n,
+        "profit_factor": (gross_win / gross_loss) if gross_loss else None,
+        "trades_per_day": n / len(days) if days else n,
+        "days": len(days),
+        "avg_hold_min": sum(holds) / len(holds) if holds else 0.0,
+        "avg_mfe_pct": sum(mfes) / n,
+        "by_strategy": by_strategy, "by_ticker": by_ticker,
+        "best_strategy": _rank(by_strategy, True),
+        "worst_strategy": _rank(by_strategy, False),
+        "best_ticker": _rank(by_ticker, True),
+        "worst_ticker": _rank(by_ticker, False),
+        "exit_reasons": dict(sorted(exits.items(), key=lambda kv: -kv[1])),
+    }
+
+
+def scorecard_text(sc: Optional[dict] = None) -> str:
+    sc = sc or scorecard()
+    if sc.get("n", 0) == 0:
+        return "SCORECARD — no closed trades yet. Let it run, then check back."
+    g = "GREEN" if sc["net_pnl"] > 0 else "RED"
+    wl = "%.2f" % sc["wl_ratio"] if sc["wl_ratio"] else "n/a"
+    pf = "%.2f" % sc["profit_factor"] if sc["profit_factor"] else "n/a"
+    L = [
+        "SCORECARD  (%d trades over %d day(s)) — %s" % (sc["n"], sc["days"], g),
+        "  Net P&L        $%+.2f   (expectancy $%+.2f/trade)" % (sc["net_pnl"], sc["expectancy"]),
+        "  Win rate       %.0f%%   (avg win $%+.2f vs avg loss $%.2f, ratio %s)"
+        % (sc["win_rate"] * 100, sc["avg_win"], sc["avg_loss"], wl),
+        "  Profit factor  %s   (>1 makes money)" % pf,
+        "  Trades/day     %.1f    avg hold %.1f min" % (sc["trades_per_day"], sc["avg_hold_min"]),
+        "  Best strategy  %s     worst %s" % (sc["best_strategy"], sc["worst_strategy"]),
+        "  Best ticker    %s     worst %s" % (sc["best_ticker"], sc["worst_ticker"]),
+        "  How trades exit:",
+    ]
+    for cat, cnt in sc["exit_reasons"].items():
+        L.append("     %-28s %3d  (%.0f%%)" % (cat, cnt, 100 * cnt / sc["n"]))
+    return "\n".join(L)
 
 
 def text_report(analysis: Optional[dict] = None) -> str:
