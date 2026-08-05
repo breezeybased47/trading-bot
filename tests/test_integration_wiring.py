@@ -23,7 +23,7 @@ config.RESEARCH_MODE = False
 
 import main                                            # noqa: E402
 from modules import journal, risk_manager              # noqa: E402
-from modules.strategy import Signal, BUY, SELL         # noqa: E402
+from modules.strategy import Signal, BUY, SELL, StrategyEngine   # noqa: E402
 from datetime import datetime, timedelta               # noqa: E402
 from types import SimpleNamespace                       # noqa: E402
 import pytz                                             # noqa: E402
@@ -166,6 +166,32 @@ class TestEodFlatten(unittest.TestCase):
     def test_disabled_never_flattens(self):
         risk_manager.EOD_FLATTEN_ENABLED, risk_manager.EOD_FLATTEN_TIME = False, "00:00"
         self.assertEqual(self.rm.positions_to_flatten(), [])
+
+
+class TestStrategyToggles(unittest.TestCase):
+    """Momentum-only: mean-reversion can be switched off after the scorecard showed it loses."""
+
+    def setUp(self):
+        self.eng = StrategyEngine(None)
+        self._orig = (config.MOMENTUM_ENABLED, config.MEAN_REVERSION_ENABLED)
+
+    def tearDown(self):
+        config.MOMENTUM_ENABLED, config.MEAN_REVERSION_ENABLED = self._orig
+
+    def test_mean_reversion_toggle(self):
+        v = {"rsi": 25.0, "price": 99.0, "bb_lower": 100.0, "vwap": 101.0}   # oversold at lower BB
+        config.MEAN_REVERSION_ENABLED = True
+        self.assertIsNotNone(self.eng._mean_reversion("AAPL", v))            # fires when on
+        config.MEAN_REVERSION_ENABLED = False
+        self.assertIsNone(self.eng._mean_reversion("AAPL", v))              # silent when off
+
+    def test_momentum_toggle(self):
+        self.eng._prev_rsi["AAPL"] = 58.0
+        v = {"rsi": 62.0, "price": 100.0, "macd_hist": 0.05}                # crosses RSI_BUY up, MACD+
+        config.MOMENTUM_ENABLED = True
+        self.assertIsNotNone(self.eng._momentum("AAPL", v))
+        config.MOMENTUM_ENABLED = False
+        self.assertIsNone(self.eng._momentum("AAPL", v))
 
 
 if __name__ == "__main__":

@@ -13,6 +13,7 @@ from typing import Dict, Optional
 import pandas as pd
 import pytz
 
+import config
 from modules.indicators import compute, latest, nasdaq_is_bearish
 from config import (
     LEVERAGED_ETFS, MIN_CANDLES, QQQ_TICKER,
@@ -87,6 +88,8 @@ class StrategyEngine:
         BUY  — RSI crosses above RSI_BUY AND MACD histogram is positive
         SELL — RSI crosses below RSI_SELL
         """
+        if not config.MOMENTUM_ENABLED:
+            return None
         rsi      = v.get("rsi")
         rsi_prev = self._prev_rsi.get(ticker)
         hist     = v.get("macd_hist")
@@ -116,6 +119,8 @@ class StrategyEngine:
         BUY  — RSI oversold (<30) AND price at/below lower Bollinger Band
         EXIT — price reaches VWAP (mean reversion target)
         """
+        if not config.MEAN_REVERSION_ENABLED:
+            return None
         rsi      = v.get("rsi")
         price    = v.get("price")
         bb_lower = v.get("bb_lower")

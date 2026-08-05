@@ -81,6 +81,38 @@ TEMPLATE = """<!DOCTYPE html>
   </div>
 </div>
 
+{% if scorecard and scorecard.n %}
+<section>
+  <h2>Scorecard <span style="color:#333">· {{ scorecard.n }} trades over {{ scorecard.days }} days · all-time paper</span></h2>
+  <div class="cards">
+    <div class="card">
+      <div class="card-label">Net P&amp;L</div>
+      <div class="card-value {{ 'green' if scorecard.net_pnl >= 0 else 'red' }}">{{ '+' if scorecard.net_pnl >= 0 else '' }}${{ "%.0f"|format(scorecard.net_pnl) }}</div>
+      <div style="font-size:11px;color:#555;margin-top:4px">${{ "%.2f"|format(scorecard.expectancy) }}/trade</div>
+    </div>
+    <div class="card">
+      <div class="card-label">Win Rate</div>
+      <div class="card-value">{{ "%.0f"|format(scorecard.win_rate * 100) }}%</div>
+      <div style="font-size:11px;color:#555;margin-top:4px">win ${{ "%.0f"|format(scorecard.avg_win) }} / loss ${{ "%.0f"|format(scorecard.avg_loss|abs) }}</div>
+    </div>
+    <div class="card">
+      <div class="card-label">Profit Factor</div>
+      <div class="card-value {{ 'green' if scorecard.profit_factor and scorecard.profit_factor >= 1 else 'red' }}">{{ "%.2f"|format(scorecard.profit_factor) if scorecard.profit_factor else '—' }}</div>
+      <div style="font-size:11px;color:#555;margin-top:4px">&gt;1 makes money</div>
+    </div>
+    <div class="card">
+      <div class="card-label">Trades / Day</div>
+      <div class="card-value">{{ "%.1f"|format(scorecard.trades_per_day) }}</div>
+      <div style="font-size:11px;color:#555;margin-top:4px">avg hold {{ "%.0f"|format(scorecard.avg_hold_min) }} min</div>
+    </div>
+  </div>
+  <div style="font-size:12px;color:#888;margin-top:-16px;margin-bottom:26px">
+    By strategy:
+    {% for k, s in scorecard.by_strategy.items() %}<span style="margin-right:16px">{{ k }} <span class="{{ 'green' if s.total_pnl >= 0 else 'red' }}">{{ '+' if s.total_pnl >= 0 else '' }}${{ "%.0f"|format(s.total_pnl) }}</span> <span style="color:#555">({{ s.n }})</span></span>{% endfor %}
+  </div>
+</section>
+{% endif %}
+
 <section>
   <h2>Open Positions</h2>
   <table>
@@ -267,6 +299,13 @@ def dashboard():
 
         pnl = float(account.equity) - float(account.last_equity)
 
+        try:
+            from modules import journal_report
+            scorecard = journal_report.scorecard()
+        except Exception as exc:
+            logger.warning("scorecard unavailable: %s", exc)
+            scorecard = {"n": 0}
+
         return render_template_string(
             TEMPLATE,
             portfolio=f"{float(account.portfolio_value):,.2f}",
@@ -279,6 +318,7 @@ def dashboard():
             now=datetime.now(ET).strftime("%b %d, %Y  %I:%M %p ET"),
             et=ET,
             research=dashboard_state.snapshot(),
+            scorecard=scorecard,
         )
     except Exception as exc:
         logger.error(f"Dashboard error: {exc}")
