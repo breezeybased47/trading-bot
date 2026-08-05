@@ -123,6 +123,17 @@ class TestWeekly(unittest.TestCase):
         out = jr.recent_trades(7, trades)
         self.assertEqual(len(out), 1)
 
+    def test_daily_breakdown(self):
+        mk = lambda d, pnl: {"exit_ts": d + "T14:00:00-04:00",
+                             "entry_ts": d + "T13:00:00-04:00", "pnl": pnl}
+        rows = jr.daily_breakdown(10, [mk("2026-08-05", 20.0), mk("2026-08-05", -5.0),
+                                       mk("2026-08-04", 10.0)])
+        self.assertEqual(rows[0]["date"], "2026-08-05")     # newest first
+        self.assertAlmostEqual(rows[0]["net_pnl"], 15.0)    # 20 - 5
+        self.assertEqual(rows[0]["trades"], 2)
+        self.assertEqual(rows[0]["win_rate"], 50)
+        self.assertEqual(rows[1]["date"], "2026-08-04")
+
     def test_run_weekly_writes_and_appends(self):
         fake = [self._mk(1, 20.0), self._mk(2, -10.0)]
         path = os.path.join(tempfile.mkdtemp(prefix="weekly_"), "hist.json")
