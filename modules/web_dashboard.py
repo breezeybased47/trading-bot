@@ -113,6 +113,27 @@ TEMPLATE = """<!DOCTYPE html>
 </section>
 {% endif %}
 
+{% if daily %}
+<section>
+  <h2>Daily P&amp;L <span style="color:#333">· realized, from closed trades</span></h2>
+  <table>
+    <thead><tr>
+      <th>Day</th><th>Trades</th><th>Net P&amp;L</th><th>Win %</th>
+    </tr></thead>
+    <tbody>
+    {% for d in daily %}
+      <tr>
+        <td style="color:#888">{{ d.date }}</td>
+        <td>{{ d.trades }}</td>
+        <td class="{{ 'green' if d.net_pnl >= 0 else 'red' }}">{{ '+' if d.net_pnl >= 0 else '' }}${{ "%.2f"|format(d.net_pnl) }}</td>
+        <td>{{ d.win_rate }}%</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</section>
+{% endif %}
+
 {% if weekly_history %}
 <section>
   <h2>Weekly history <span style="color:#333">· auto-generated Friday after the close</span></h2>
@@ -324,9 +345,11 @@ def dashboard():
         try:
             from modules import journal_report
             scorecard = journal_report.scorecard()
+            daily = journal_report.daily_breakdown(10)
         except Exception as exc:
             logger.warning("scorecard unavailable: %s", exc)
             scorecard = {"n": 0}
+            daily = []
 
         try:
             import os as _os, json as _json
@@ -352,6 +375,7 @@ def dashboard():
             et=ET,
             research=dashboard_state.snapshot(),
             scorecard=scorecard,
+            daily=daily,
             weekly_history=weekly_history,
         )
     except Exception as exc:

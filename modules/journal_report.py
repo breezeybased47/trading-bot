@@ -277,6 +277,31 @@ def recent_trades(days: int, trades: Optional[List[dict]] = None) -> List[dict]:
     return out
 
 
+def daily_breakdown(days: int = 10, trades: Optional[List[dict]] = None) -> List[dict]:
+    """
+    Realized P&L grouped by calendar day (ET) from closed trades, newest first —
+    'how much did we make/lose each day'. Computed live, no cron needed. Journal
+    timestamps already carry the ET offset, so .date() is the ET trading day.
+    """
+    trades = journal.closed_trades() if trades is None else trades
+    by_day: dict = {}
+    for t in trades:
+        e = _parse(t.get("exit_ts") or t.get("entry_ts"))
+        if e is None:
+            continue
+        key = e.date().isoformat()
+        d = by_day.setdefault(key, {"date": key, "trades": 0, "net_pnl": 0.0, "wins": 0})
+        p = float(t.get("pnl") or 0.0)
+        d["trades"] += 1
+        d["net_pnl"] += p
+        d["wins"] += 1 if p > 0 else 0
+    rows = sorted(by_day.values(), key=lambda r: r["date"], reverse=True)[:days]
+    for r in rows:
+        r["net_pnl"] = round(r["net_pnl"], 2)
+        r["win_rate"] = round(100 * r["wins"] / r["trades"]) if r["trades"] else 0
+    return rows
+
+
 def run_weekly(history_file: Optional[str] = None, send: bool = True) -> dict:
     """
     Compute this week's scorecard, append a snapshot to the history file (which
