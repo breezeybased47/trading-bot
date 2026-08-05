@@ -134,6 +134,15 @@ class TestWeekly(unittest.TestCase):
         self.assertEqual(rows[0]["win_rate"], 50)
         self.assertEqual(rows[1]["date"], "2026-08-04")
 
+    def test_equity_curve(self):
+        mk = lambda d, pnl: {"exit_ts": d + "T14:00:00-04:00",
+                             "entry_ts": d + "T13:00:00-04:00", "pnl": pnl}
+        curve = jr.equity_curve([mk("2026-08-04", 10.0), mk("2026-08-05", -3.0),
+                                 mk("2026-08-05", 5.0)])
+        self.assertEqual([p["date"] for p in curve], ["2026-08-04", "2026-08-05"])
+        self.assertAlmostEqual(curve[0]["cum_pnl"], 10.0)    # day 1 running total
+        self.assertAlmostEqual(curve[1]["cum_pnl"], 12.0)    # 10 - 3 + 5
+
     def test_run_weekly_writes_and_appends(self):
         fake = [self._mk(1, 20.0), self._mk(2, -10.0)]
         path = os.path.join(tempfile.mkdtemp(prefix="weekly_"), "hist.json")

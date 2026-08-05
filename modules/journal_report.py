@@ -302,6 +302,24 @@ def daily_breakdown(days: int = 10, trades: Optional[List[dict]] = None) -> List
     return rows
 
 
+def equity_curve(trades: Optional[List[dict]] = None) -> List[dict]:
+    """Cumulative realized P&L by ET day (chronological) — the equity/profit curve
+    the dashboard plots. Each point is the running total after that day's trades."""
+    trades = journal.closed_trades() if trades is None else trades
+    by_day: dict = {}
+    for t in trades:
+        e = _parse(t.get("exit_ts") or t.get("entry_ts"))
+        if e is None:
+            continue
+        key = e.date().isoformat()
+        by_day[key] = by_day.get(key, 0.0) + float(t.get("pnl") or 0.0)
+    out, cum = [], 0.0
+    for day in sorted(by_day):
+        cum += by_day[day]
+        out.append({"date": day, "cum_pnl": round(cum, 2)})
+    return out
+
+
 def run_weekly(history_file: Optional[str] = None, send: bool = True) -> dict:
     """
     Compute this week's scorecard, append a snapshot to the history file (which
