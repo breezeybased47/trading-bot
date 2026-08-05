@@ -113,6 +113,42 @@ TEMPLATE = """<!DOCTYPE html>
 </section>
 {% endif %}
 
+{% if equity and equity|length > 1 %}
+<section>
+  <h2>Equity curve <span style="color:#333">· cumulative realized P&amp;L</span></h2>
+  <div style="background:#111;border:1px solid #1e1e1e;border-radius:10px;padding:18px 20px">
+    <div style="position:relative;height:220px">
+      <canvas id="equityChart"></canvas>
+    </div>
+  </div>
+</section>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+(function(){
+  var data = {{ equity|tojson }};
+  var el = document.getElementById('equityChart');
+  if (!el || !window.Chart) return;
+  var up = data.length && data[data.length-1].cum_pnl >= 0;
+  new Chart(el, {
+    type:'line',
+    data:{ labels:data.map(function(d){return d.date;}),
+      datasets:[{ data:data.map(function(d){return d.cum_pnl;}),
+        borderColor: up ? '#22c55e' : '#ef4444',
+        backgroundColor: up ? 'rgba(34,197,94,0.08)' : 'rgba(239,68,68,0.08)',
+        fill:true, tension:0.2, pointRadius:0, borderWidth:2 }]},
+    options:{ responsive:true, maintainAspectRatio:false,
+      plugins:{ legend:{display:false},
+        tooltip:{callbacks:{label:function(c){var v=c.parsed.y;return (v>=0?'+$':'-$')+Math.abs(v).toFixed(2);}}}},
+      scales:{
+        x:{ ticks:{color:'#555',maxTicksLimit:8,maxRotation:0}, grid:{color:'#1a1a1a'} },
+        y:{ ticks:{color:'#555',callback:function(v){return (v<0?'-$':'$')+Math.abs(v);}}, grid:{color:'#1a1a1a'} }
+      }
+    }
+  });
+})();
+</script>
+{% endif %}
+
 {% if daily %}
 <section>
   <h2>Daily P&amp;L <span style="color:#333">· realized, from closed trades</span></h2>
@@ -346,10 +382,12 @@ def dashboard():
             from modules import journal_report
             scorecard = journal_report.scorecard()
             daily = journal_report.daily_breakdown(10)
+            equity = journal_report.equity_curve()
         except Exception as exc:
             logger.warning("scorecard unavailable: %s", exc)
             scorecard = {"n": 0}
             daily = []
+            equity = []
 
         try:
             import os as _os, json as _json
@@ -376,6 +414,7 @@ def dashboard():
             research=dashboard_state.snapshot(),
             scorecard=scorecard,
             daily=daily,
+            equity=equity,
             weekly_history=weekly_history,
         )
     except Exception as exc:
