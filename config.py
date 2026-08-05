@@ -58,6 +58,12 @@ RSI_BUY      = 60       # raised 55→60 (2026-06-18): stricter momentum entry �
 RSI_SELL     = 45       # RSI drops below this  → momentum sell signal
 RSI_OVERSOLD = 30       # RSI below this        → mean reversion buy setup
 RSI_OVERBOUGHT = 70     # RSI above this        → overbought (short-reversal setup)
+
+# ─── STRATEGY TOGGLES ─────────────────────────────────────────────────────────
+# The 533-trade journal (2026-08-05) showed momentum +$874 but mean-reversion
+# -$363 (it wins often but its losses dwarf its wins). Momentum-only for now.
+MOMENTUM_ENABLED       = True
+MEAN_REVERSION_ENABLED = False   # OFF: lost money in the data; flip to True to re-enable
 MACD_FAST    = 12
 MACD_SLOW    = 26
 MACD_SIGNAL  = 9
